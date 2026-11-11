@@ -20,6 +20,7 @@ export function sampleRun(overrides: Partial<RunDetail> = {}): RunDetail {
     site_id: 's1',
     site_name: 'Heretto Help Center',
     number: 15,
+    mode: 'full',
     status: 'running',
     trigger: 'manual',
     scope: { mode: 'sections', sections: ['/authoring', '/api'], pages: [] },
@@ -58,6 +59,7 @@ export function sampleRun(overrides: Partial<RunDetail> = {}): RunDetail {
     focus: '',
     tokens: {},
     agent_stats: {},
+    hunt: null,
     error: null,
     ...overrides,
   };
@@ -102,6 +104,7 @@ export function samplePreview(overrides: Partial<Preview> = {}): Preview {
     last_run_at: '2026-10-21T07:42:00Z',
     seconds_per_page: 2,
     tokens_per_page: 1400,
+    tokens_per_cluster: 15000,
     notes: [],
     ...overrides,
   };

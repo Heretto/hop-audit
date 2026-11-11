@@ -24,6 +24,8 @@ class AuditRun(Base):
     organization_id = Column(Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
     site_id = Column(Uuid, ForeignKey("sites.id", ondelete="CASCADE"), nullable=False, index=True)
     number = Column(Integer, nullable=False)
+    # full: every page measured and reviewed; hunt: a search for the most serious problems (hunt.py)
+    mode = Column(String(8), nullable=False, default="full", server_default="full")
     scope = Column(JSON, nullable=False)  # {mode, sections, pages}
     help_center_ids = Column(JSON, nullable=False, default=list)  # reviewed for content integrity
     analyses = Column(JSON, nullable=False, default=list)
@@ -48,6 +50,8 @@ class AuditRun(Base):
     # Content integrity, pass 3: {method, groups: [{subject, status, issues, members: [{page_id, statement}]}]}
     # status: agree (one wording) | compared | kept (earlier verdict) | failed
     claim_groups = Column(JSON, nullable=True)
+    # Issue hunts: {config: HuntIn, sample: {sections, method}, clusters: [...], stopped}; see hunt.py
+    hunt = Column(JSON, nullable=True)
     error = Column(Text, nullable=True)
     created_at = Column(UTCDateTime, server_default=func.now())
     started_at = Column(UTCDateTime, nullable=True)

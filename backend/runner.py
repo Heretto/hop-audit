@@ -24,7 +24,9 @@ from sqlalchemy.orm import Session
 import analysis
 import crawler
 import discovery
+import hunt
 import render
+import sampling
 from models import ACTIVE_STATUSES, AuditRun, HelpCenter, IntegrityFinding, Page, RunLogEntry
 from schemas.site import CrawlRules
 from scope import Root
@@ -63,10 +65,13 @@ _controls: dict[UUID, crawler.Control] = {}
 _tasks: set[asyncio.Task] = set()
 
 
-def initial_stages(analyses: list[str]) -> list[dict]:
-    keys = ["discover", "crawl", *[k for k in STAGE_LABELS if k in analyses]]
+def initial_stages(analyses: list[str], mode: str = "full", sample: bool = False) -> list[dict]:
+    if mode == "hunt":
+        labelled = [("discover", STAGE_LABELS["discover"]), *hunt.stage_labels(sample)]
+    else:
+        labelled = [(k, STAGE_LABELS[k]) for k in ["discover", "crawl", *[k for k in STAGE_LABELS if k in analyses]]]
     return [
-        {"key": k, "label": STAGE_LABELS[k], "status": "pending", "done": 0, "total": 0, "detail": ""} for k in keys
+        {"key": k, "label": label, "status": "pending", "done": 0, "total": 0, "detail": ""} for k, label in labelled
     ]
 
 
@@ -206,7 +211,10 @@ class Recorder:
 
 
 def last_completed(db: Session, site_id: UUID, before: int | None = None) -> AuditRun | None:
-    query = db.query(AuditRun).filter(AuditRun.site_id == site_id, AuditRun.status == "completed")
+    """The latest completed full audit: issue hunts read only part of a site."""
+    query = db.query(AuditRun).filter(
+        AuditRun.site_id == site_id, AuditRun.status == "completed", AuditRun.mode == "full"
+    )
     if before is not None:
         query = query.filter(AuditRun.number < before)
     return query.order_by(AuditRun.number.desc()).first()
@@ -253,6 +261,7 @@ async def execute(run_id: UUID, control: crawler.Control, http=None) -> None:
                 rec.log("discover", "warn", f"{exc} Pages are read as served.")
 
         plan = await crawler.plan(http, roots, rules, run.scope, previous, rec.log)
+        hunting = run.mode == "hunt"
         new = sum(1 for t in plan.targets if t.url not in previous) if prev else 0
         rec.log(
             "discover",
@@ -274,6 +283,8 @@ async def execute(run_id: UUID, control: crawler.Control, http=None) -> None:
                 else "No pages matched the scope and the site's rules."
             )
             raise RuntimeError(reason)
+        if hunting and any(s["key"] == "sample" for s in run.stages):
+            plan, rules = await sampling.plan_sample(db, run, rec, plan, rules, control.checkpoint)
 
         reuse = run.reuse_crawl and bool(previous)
         if reuse:
@@ -304,7 +315,10 @@ async def execute(run_id: UUID, control: crawler.Control, http=None) -> None:
         rec.stage("crawl", status="done", total=crawl["done"], detail=_crawl_detail(stats, prev))
         rec.log("crawl", "info", f"Crawl complete: {run.page_count:,} pages, {stats.links:,} links extracted.")
 
-        await analysis.analyze(db, run, rec, http, control.checkpoint)
+        if hunting:
+            await hunt.run_hunt(db, run, rec, control.checkpoint, lambda a, t: analysis.record_stats(run, a, t))
+        else:
+            await analysis.analyze(db, run, rec, http, control.checkpoint)
         for stage in run.stages:
             if stage["status"] == "pending":
                 rec.stage(stage["key"], status="skipped", detail=NOT_AVAILABLE)

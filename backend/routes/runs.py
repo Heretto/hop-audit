@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 import crawler
 import discovery
+import hunt
 import runner
 from models import ACTIVE_STATUSES, AuditRun, RunLogEntry, Site
 from routes.sites import get_site
@@ -92,6 +93,7 @@ async def preview(site_id: UUID, ctx: CurrentUserContext = Ctx, db: Session = De
         last_run_at=last.finished_at if last else None,
         seconds_per_page=per_page,
         tokens_per_page=TOKENS_PER_PAGE,
+        tokens_per_cluster=hunt.TOKENS_PER_CLUSTER,
         notes=notes,
     )
 
@@ -105,11 +107,15 @@ async def start_run(site_id: UUID, body: RunIn, ctx: CurrentUserContext = Ctx, d
     centers = {hc.id for hc in site.help_centers}
     if unknown := set(body.help_center_ids) - centers:
         raise HTTPException(422, f"Unknown help center: {', '.join(map(str, unknown))}")
+    if body.mode == "hunt" and not (site.agent_assignments or {}).get(hunt.KEY):
+        raise HTTPException(422, "An issue hunt needs a content integrity agent assigned in site settings")
     number = (db.query(func.max(AuditRun.number)).filter(AuditRun.site_id == site.id).scalar() or 0) + 1
     run = AuditRun(
         organization_id=ctx.organization_id,
         site_id=site.id,
         number=number,
+        mode=body.mode,
+        hunt={"config": body.hunt.model_dump()} if body.mode == "hunt" else None,
         scope=body.scope.model_dump(),
         analyses=body.analyses,
         help_center_ids=[str(i) for i in (body.help_center_ids or [hc.id for hc in site.help_centers])],
@@ -120,7 +126,7 @@ async def start_run(site_id: UUID, body: RunIn, ctx: CurrentUserContext = Ctx, d
         force_reevaluate=body.force_reevaluate,
         focus=body.focus.strip(),
         integrity_categories=body.integrity_categories,
-        stages=runner.initial_stages(body.analyses),
+        stages=runner.initial_stages(body.analyses, body.mode, body.hunt.pages == "sample"),
     )
     db.add(run)
     db.commit()
@@ -207,6 +213,8 @@ async def analyze(
     run = get_run(db, ctx, run_id)
     if run.status != "completed":
         raise HTTPException(status.HTTP_409_CONFLICT, "Only a completed audit can be analyzed again")
+    if run.mode == "hunt":
+        raise HTTPException(status.HTTP_409_CONFLICT, "An issue hunt can't be analyzed again; start a new hunt")
     if not set(run.analyses) & {*runner.MECHANICAL, "content_integrity"}:
         raise HTTPException(status.HTTP_409_CONFLICT, "This audit didn't include an analysis to repeat")
     run.status = "running"

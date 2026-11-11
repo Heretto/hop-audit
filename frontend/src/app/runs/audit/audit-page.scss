@@ -125,3 +125,83 @@
     font-size: 1.125rem;
   }
 }
+
+.subsection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.label {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.sample-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.clusters {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) 110px;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--border-light);
+
+    &.next {
+      opacity: 0.7;
+    }
+    &.follow {
+      padding-left: 12px;
+      border-left: 3px solid var(--color-accent);
+    }
+  }
+  .reviewed {
+    color: var(--color-success);
+  }
+  .reviewing {
+    color: var(--color-accent-text);
+  }
+  .pending {
+    color: var(--text-tertiary);
+  }
+  .failed {
+    color: var(--color-error);
+  }
+}
+
+.cluster-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+
+  .row {
+    gap: 8px;
+  }
+}
+
+.kind {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}

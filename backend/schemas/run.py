@@ -23,7 +23,18 @@ class RunScope(BaseModel):
         return self
 
 
+class HuntIn(BaseModel):
+    """An issue hunt's budget and where its pages come from (hunt.py, sampling.py)."""
+
+    clusters: int = Field(50, ge=1, le=500)  # the top-scored clusters the reviewer reads
+    pages: Literal["crawl", "sample"] = "crawl"  # every page in scope, or a sample an agent plans
+    sample_size: int = Field(300, ge=20, le=5000)
+    stop_after_high: int | None = Field(None, ge=1, le=200)  # stop early with this many firm High findings
+
+
 class RunIn(BaseModel):
+    mode: Literal["full", "hunt"] = "full"
+    hunt: HuntIn = HuntIn()
     scope: RunScope = RunScope()
     analyses: list[Literal[SITE_ANALYSES]] = list(SITE_ANALYSES)  # type: ignore[valid-type]
     help_center_ids: list[UUID] = []  # reviewed for content integrity; empty = all
@@ -42,6 +53,15 @@ class RunIn(BaseModel):
         if "content_integrity" in self.analyses and not self.integrity_categories:
             raise ValueError("content integrity needs at least one category")
         self.integrity_categories = [c for c in CATEGORY_CODES if c in self.integrity_categories]
+        return self
+
+    @model_validator(mode="after")
+    def _hunt(self):
+        """A hunt reviews content integrity only, across the whole site or chosen sections."""
+        if self.mode == "hunt":
+            if self.scope.mode not in ("site", "sections"):
+                raise ValueError("an issue hunt covers the whole site or chosen sections")
+            self.analyses = ["content_integrity"]
         return self
 
 
@@ -63,6 +83,7 @@ class RunSummary(BaseModel):
     id: UUID
     site_id: UUID
     number: int
+    mode: Literal["full", "hunt"] = "full"
     status: str
     trigger: str
     scope: RunScope
@@ -106,6 +127,7 @@ class RunDetail(RunListItem):
     integrity_categories: list[str] | None = None  # None: the site's
     tokens: dict[str, int]
     agent_stats: dict[str, dict]  # agent id -> name, model, provider, tokens, findings, errors, retries, status
+    hunt: dict | None = None  # issue hunts: config, sample, clusters (hunt.py)
     error: str | None
 
 
@@ -141,6 +163,7 @@ class Preview(BaseModel):
     last_run_at: datetime | None
     seconds_per_page: float  # from the last run, else from the crawl settings
     tokens_per_page: int  # all five analyses together
+    tokens_per_cluster: int  # an issue hunt's review of one cluster
     notes: list[str]  # help centers blocked, sitemaps missing, pages left out
 
 

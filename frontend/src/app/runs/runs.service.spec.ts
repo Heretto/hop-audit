@@ -11,6 +11,7 @@ describe('RunsService', () => {
     const service = TestBed.inject(RunsService);
     const http = TestBed.inject(HttpTestingController);
     const body = {
+      mode: 'full' as const,
       scope: { mode: 'site' as const, sections: [], pages: [] },
       analyses: [],
       help_center_ids: [],

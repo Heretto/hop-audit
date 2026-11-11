@@ -70,8 +70,8 @@ def latest_runs(db: Session, organization_id: UUID, completed: bool = False) -> 
     query = db.query(AuditRun.site_id, func.max(AuditRun.number).label("number")).filter(
         AuditRun.organization_id == organization_id
     )
-    if completed:
-        query = query.filter(AuditRun.status == "completed")
+    if completed:  # full audits: an issue hunt has no score for the Sites list
+        query = query.filter(AuditRun.status == "completed", AuditRun.mode == "full")
     latest = query.group_by(AuditRun.site_id).subquery()
     rows = db.query(AuditRun).join(
         latest, (AuditRun.site_id == latest.c.site_id) & (AuditRun.number == latest.c.number)

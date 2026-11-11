@@ -2,6 +2,8 @@
 
 export type RunStatus = 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled';
 export type ScopeMode = 'site' | 'sections' | 'changed' | 'pages';
+/** full: every page measured and reviewed; hunt: a search for the most serious problems. */
+export type RunMode = 'full' | 'hunt';
 
 export interface RunScope {
   mode: ScopeMode;
@@ -22,6 +24,7 @@ export interface RunSummary {
   id: string;
   site_id: string;
   number: number;
+  mode: RunMode;
   status: RunStatus;
   trigger: 'manual' | 'schedule';
   scope: RunScope;
@@ -54,6 +57,7 @@ export interface RunMetrics {
   focus_findings: number;
   tokens: number;
   integrity: IntegrityMetrics;
+  hunt: HuntMetrics;
   compared_with: number | null;
   analyzed_at: string;
 }
@@ -76,6 +80,46 @@ export interface IntegrityMetrics {
   top?: { code: string; title: string; severity: string } | null;
   resolved: string[];
   confirmed: boolean;
+}
+
+/** An issue hunt's budget and where its pages come from (backend schemas.run.HuntIn). */
+export interface HuntConfig {
+  clusters: number;
+  pages: 'crawl' | 'sample';
+  sample_size: number;
+  stop_after_high: number | null;
+}
+
+/** A group of pages the hunt picked because a problem is likely there (backend hunt.Cluster.row). */
+export interface HuntCluster {
+  kind: 'values' | 'similar' | 'translation' | 'stale' | 'risky' | 'follow-up';
+  title: string;
+  signal: string;
+  score: number;
+  pages: { page_id: string; slug: string }[];
+  status: 'pending' | 'reviewing' | 'reviewed' | 'failed';
+  findings: number;
+  follow_up: boolean;
+}
+
+/** What an issue hunt planned and found, filled in as it runs. */
+export interface HuntState {
+  config: HuntConfig;
+  sample?: { method: string; sections: { section: string; why: string; pages: number }[] };
+  method?: string;
+  /** Clusters the survey scored, of which ``clusters`` holds the top ones. */
+  found?: number;
+  clusters?: HuntCluster[];
+  stopped?: string;
+}
+
+export interface HuntMetrics {
+  clusters: number;
+  reviewed: number;
+  follow_ups: number;
+  findings: number;
+  high: number;
+  stopped: string;
 }
 
 /** One agent's work in a run (backend analysis._review). */
@@ -102,10 +146,14 @@ export interface RunDetail extends RunListItem {
   focus: string;
   tokens: Record<string, number>;
   agent_stats: Record<string, AgentStats>;
+  hunt: HuntState | null;
   error: string | null;
 }
 
 export interface RunInput {
+  mode: RunMode;
+  /** Only read for a hunt. */
+  hunt?: HuntConfig;
   scope: RunScope;
   analyses: string[];
   help_center_ids: string[];
@@ -142,6 +190,7 @@ export interface Preview {
   last_run_at: string | null;
   seconds_per_page: number;
   tokens_per_page: number;
+  tokens_per_cluster: number;
   notes: string[];
 }
 

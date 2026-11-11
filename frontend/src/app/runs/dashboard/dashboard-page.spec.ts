@@ -69,6 +69,14 @@ describe('DashboardPage', () => {
     expect(el.textContent).toContain('compared with #14');
   });
 
+  it('explains an issue hunt instead of scoring it', () => {
+    const d = sampleDashboard();
+    const { el } = render({ ...d, run: { ...d.run, mode: 'hunt' } });
+    expect(el.querySelector('.callout.hunt')!.textContent).toContain('it has no site score');
+    expect(el.querySelector<HTMLElement>('.kpis')!.hidden).toBe(true);
+    expect(el.querySelector('.callout.hunt a[href="/audits/r1/findings"]')).not.toBeNull();
+  });
+
   it('puts the largest categories on five cards, the rest sharing the last', () => {
     expect(categoryCards({ C: 2, T: 0, X: 5 }).map((c) => [c.label, c.n])).toMatchObject([
       ['Structure and publishing errors', 5],

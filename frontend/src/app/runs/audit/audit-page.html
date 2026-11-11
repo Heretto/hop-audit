@@ -8,6 +8,9 @@
       <div>
         <div class="title-row">
           <h1>Audit #{{ r.number }}</h1>
+          @if (r.mode === 'hunt') {
+            <span class="hop-status-chip hop-status-chip-running">Issue hunt</span>
+          }
           <span class="hop-status-chip" [class]="chip().cls">
             @if (r.status === 'running') {
               <mat-icon class="spin">progress_activity</mat-icon>
@@ -18,7 +21,12 @@
         <span class="sub">
           Started {{ r.started_at ?? r.created_at | date: 'MMM d, y HH:mm' }} by
           {{ r.created_by ?? 'schedule' }} · {{ scope() }} ({{ r.page_count | number }} pages) ·
-          {{ r.help_center_ids.length }} help centers · {{ r.analyses.length }} analyses
+          {{ r.help_center_ids.length }} help centers ·
+          {{
+            r.mode === 'hunt'
+              ? 'top ' + (r.hunt?.config?.clusters ?? 0) + ' clusters'
+              : r.analyses.length + ' analyses'
+          }}
         </span>
       </div>
       @if (active()) {
@@ -42,9 +50,15 @@
         </div>
       } @else {
         <div class="page-actions">
-          <a mat-flat-button color="primary" [routerLink]="['/audits', r.id]">
-            <mat-icon>analytics</mat-icon>View results
-          </a>
+          @if (r.mode === 'hunt') {
+            <a mat-flat-button color="primary" [routerLink]="['/audits', r.id, 'findings']">
+              <mat-icon>fact_check</mat-icon>Triage findings
+            </a>
+          } @else {
+            <a mat-flat-button color="primary" [routerLink]="['/audits', r.id]">
+              <mat-icon>analytics</mat-icon>View results
+            </a>
+          }
         </div>
       }
     </header>
@@ -142,6 +156,84 @@
         </div>
       </mat-card>
     </div>
+
+    @if (hunt(); as h) {
+      <mat-card class="section hunt">
+        <div class="card-title">
+          <h2>Issue hunt</h2>
+          <span class="sub">
+            @if (h.clusters) {
+              {{ huntReviewed() | number }} clusters reviewed, of the top
+              {{ h.config.clusters | number }} of {{ h.found ?? 0 | number }} the survey scored
+              @if (h.method) {
+                (topics matched by {{ h.method }})
+              }
+            } @else {
+              Clusters are listed once the pages are read and surveyed.
+            }
+            @if (h.stopped) {
+              · {{ h.stopped }}
+            }
+          </span>
+        </div>
+        @if (h.sample; as sample) {
+          <div class="subsection">
+            <span class="label">Sampled sections · chosen by {{ sample.method }}</span>
+            @for (sec of sample.sections; track sec.section) {
+              <div class="sample-row">
+                <span class="mono">{{ sec.section }}</span>
+                <span class="sub"
+                  >{{ sec.pages | number }} pages{{ sec.why ? ' · ' + sec.why : '' }}</span
+                >
+              </div>
+            }
+          </div>
+        }
+        @if (huntRows().length) {
+          <ol class="clusters">
+            @for (row of huntRows(); track $index) {
+              @if (row.inBudget || showNext()) {
+                <li [class.next]="!row.inBudget" [class.follow]="row.cluster.follow_up">
+                  <mat-icon
+                    [class]="row.cluster.status"
+                    [class.spin]="row.cluster.status === 'reviewing'"
+                    >{{ clusterIcons[row.cluster.status] }}</mat-icon
+                  >
+                  <div class="cluster-text">
+                    <div class="row">
+                      <span class="kind">{{ clusterKinds[row.cluster.kind] }}</span>
+                      <strong>{{ row.cluster.title }}</strong>
+                    </div>
+                    <span class="sub">{{ row.cluster.signal }}</span>
+                    <span class="pages">
+                      @for (p of row.cluster.pages; track p.page_id) {
+                        <a class="mono" [routerLink]="['/audits', r.id, 'pages', p.page_id]">{{
+                          p.slug
+                        }}</a>
+                      }
+                    </span>
+                  </div>
+                  <span class="sub count">
+                    @if (row.cluster.status === 'reviewed') {
+                      {{ row.cluster.findings }} finding{{ row.cluster.findings === 1 ? '' : 's' }}
+                    } @else if (!row.inBudget) {
+                      Past the budget
+                    } @else {
+                      Score {{ row.cluster.score }}
+                    }
+                  </span>
+                </li>
+              }
+            }
+          </ol>
+          @if (huntRows().length > h.config.clusters) {
+            <button mat-button type="button" (click)="showNext.set(!showNext())">
+              {{ showNext() ? 'Hide' : 'Show' }} the clusters next in line
+            </button>
+          }
+        }
+      </mat-card>
+    }
 
     <mat-card class="section">
       <div class="row between">

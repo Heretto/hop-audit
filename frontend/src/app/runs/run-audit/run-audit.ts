@@ -31,7 +31,7 @@ import {
 } from '../../sites/site.model';
 import { apiErrors, SitesService } from '../../sites/sites.service';
 import { estimate, scopeLabel, tokens } from '../run-format';
-import { Preview, RunListItem, RunScope, ScopeMode } from '../run.model';
+import { HuntConfig, Preview, RunListItem, RunMode, RunScope, ScopeMode } from '../run.model';
 import { RunsService } from '../runs.service';
 
 /** Page URLs or paths typed one per line. */
@@ -83,6 +83,13 @@ export class RunAudit implements OnInit {
   readonly errors = signal<string[]>([]);
   readonly starting = signal(false);
 
+  /** Full audit or issue hunt. */
+  readonly runMode = signal<RunMode>('full');
+  readonly huntPages = signal<HuntConfig['pages']>('crawl');
+  /** The hunt's budget: the top-scored clusters the reviewer reads. */
+  readonly clusters = signal(50);
+  readonly sampleSize = signal(300);
+  stopAfterHigh: number | null = null;
   readonly mode = signal<ScopeMode>('site');
   readonly sections = signal<Set<string>>(new Set());
   readonly pagesText = signal('');
@@ -107,7 +114,10 @@ export class RunAudit implements OnInit {
       : `${n} of ${CATEGORIES.length} categories`;
   });
 
-  readonly pageCount = computed(() => {
+  readonly hunting = computed(() => this.runMode() === 'hunt');
+
+  /** Pages in the chosen scope. */
+  readonly scopePages = computed(() => {
     const p = this.preview();
     if (!p) return 0;
     switch (this.mode()) {
@@ -123,6 +133,13 @@ export class RunAudit implements OnInit {
         return p.site_pages;
     }
   });
+
+  /** Pages the run reads: a hunt's sample is at most its size. */
+  readonly pageCount = computed(() =>
+    this.hunting() && this.huntPages() === 'sample'
+      ? Math.min(this.sampleSize(), this.scopePages())
+      : this.scopePages(),
+  );
 
   readonly scope = computed<RunScope>(() => ({
     mode: this.mode(),
@@ -143,6 +160,7 @@ export class RunAudit implements OnInit {
     estimate(this.pageCount() * (this.preview()?.seconds_per_page ?? 0)),
   );
   readonly tokenText = computed(() => {
+    if (this.hunting()) return tokens(this.clusters() * (this.preview()?.tokens_per_cluster ?? 0));
     const share = [...this.analyses()].filter((a) => a !== 'links').length / 4;
     return tokens(this.pageCount() * (this.preview()?.tokens_per_page ?? 0) * share);
   });
@@ -150,17 +168,25 @@ export class RunAudit implements OnInit {
   /** Distinct agents behind the chosen analyses. */
   readonly agentCount = computed(() => {
     const assigned = this.site()?.agent_assignments ?? {};
-    const byAgent = [...this.analyses()].filter((a) => a !== 'links').map((a) => assigned[a]);
+    const byAgent = [...this.runAnalyses()].filter((a) => a !== 'links').map((a) => assigned[a]);
     return new Set(byAgent.filter(Boolean)).size;
   });
+
+  /** A hunt reviews content integrity only. */
+  readonly runAnalyses = computed<Set<AnalysisKey>>(() =>
+    this.hunting() ? new Set(['content_integrity']) : this.analyses(),
+  );
+
+  readonly huntAgent = computed(() => !!this.site()?.agent_assignments['content_integrity']);
 
   readonly canStart = computed(
     () =>
       !!this.preview() &&
       !this.starting() &&
-      this.analyses().size > 0 &&
+      this.runAnalyses().size > 0 &&
       this.pageCount() > 0 &&
-      (!this.analyses().has('content_integrity') ||
+      (!this.hunting() || (this.huntAgent() && this.clusters() >= 1 && this.sampleSize() >= 20)) &&
+      (!this.runAnalyses().has('content_integrity') ||
         (this.helpCenters().size > 0 && this.categories().size > 0)),
   );
 
@@ -190,6 +216,14 @@ export class RunAudit implements OnInit {
       },
       error: (e) => this.errors.set(apiErrors(e)),
     });
+  }
+
+  /** A hunt covers the whole site or chosen sections. */
+  setRunMode(mode: RunMode): void {
+    this.runMode.set(mode);
+    if (mode === 'hunt' && (this.mode() === 'changed' || this.mode() === 'pages')) {
+      this.mode.set('site');
+    }
   }
 
   /** Whether the site runs this analysis by default. */
@@ -224,14 +258,25 @@ export class RunAudit implements OnInit {
     this.errors.set([]);
     this.runs
       .start(this.id(), {
+        mode: this.runMode(),
+        ...(this.hunting()
+          ? {
+              hunt: {
+                clusters: this.clusters(),
+                pages: this.huntPages(),
+                sample_size: this.sampleSize(),
+                stop_after_high: this.stopAfterHigh || null,
+              },
+            }
+          : {}),
         scope: this.scope(),
-        analyses: ANALYSIS_KEYS.filter((a) => this.analyses().has(a)),
+        analyses: ANALYSIS_KEYS.filter((a) => this.runAnalyses().has(a)),
         help_center_ids: [...this.helpCenters()],
         reuse_crawl: this.reuse,
         recheck_external: this.recheckExternal,
         force_reevaluate: this.forceReevaluate,
         focus: this.focus.trim(),
-        ...(this.analyses().has('content_integrity')
+        ...(this.runAnalyses().has('content_integrity')
           ? {
               integrity_categories: CATEGORIES.map((c) => c.code).filter((c) =>
                 this.categories().has(c),

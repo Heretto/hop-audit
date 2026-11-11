@@ -30,6 +30,35 @@
       <div class="column">
         <mat-card class="section">
           <div class="card-title">
+            <h2>Audit type</h2>
+            <span class="sub">Measure the whole site, or hunt for its most serious problems.</span>
+          </div>
+          <mat-button-toggle-group
+            class="run-mode"
+            [value]="runMode()"
+            (change)="setRunMode($event.value)"
+            aria-label="Audit type"
+          >
+            <mat-button-toggle value="full">Full audit</mat-button-toggle>
+            <mat-button-toggle value="hunt">Issue hunt</mat-button-toggle>
+          </mat-button-toggle-group>
+          @if (hunting()) {
+            <span class="sub">
+              Surveys the pages without a model, scores clusters where problems are likely (the same
+              fact with different values, pages on one topic, translations that differ, dated
+              promises, risky instructions) and has the content integrity agent review the top ones,
+              following up on what it finds. Findings land in triage; a hunt has no site score.
+            </span>
+          } @else {
+            <span class="sub">
+              Every page is measured and reviewed: scores, history and comparisons for the site
+              owner.
+            </span>
+          }
+        </mat-card>
+
+        <mat-card class="section">
+          <div class="card-title">
             <h2>Scope</h2>
             <span class="sub">What to analyze this time.</span>
           </div>
@@ -41,8 +70,10 @@
           >
             <mat-button-toggle value="site">Whole site</mat-button-toggle>
             <mat-button-toggle value="sections">Sections</mat-button-toggle>
-            <mat-button-toggle value="changed">Changed since last audit</mat-button-toggle>
-            <mat-button-toggle value="pages">Specific pages</mat-button-toggle>
+            @if (!hunting()) {
+              <mat-button-toggle value="changed">Changed since last audit</mat-button-toggle>
+              <mat-button-toggle value="pages">Specific pages</mat-button-toggle>
+            }
           </mat-button-toggle-group>
 
           @switch (mode()) {
@@ -108,35 +139,108 @@
         </mat-card>
 
         <mat-card class="section">
-          <div class="card-title">
-            <h2>Analyses</h2>
-            <span class="sub"
-              >Choose the checks for this run; the site's usual ones are ticked. Each analysis is
-              run by the agent assigned in site settings.</span
-            >
-          </div>
-          <div class="grid-2">
-            @for (a of analysisOptions; track a.key) {
-              <mat-checkbox
-                [class.wide]="a.key === 'content_integrity'"
-                [checked]="analyses().has(a.key)"
-                (change)="toggle(analyses, a.key)"
+          @if (hunting()) {
+            <div class="card-title">
+              <h2>Issue hunt</h2>
+              <span class="sub"
+                >The budget and the pages to read. The review is done by
+                {{ agentName('content_integrity') }}.</span
               >
-                {{ a.label }}
-                <span class="sub">
-                  · {{ agentName(a.key) }}
-                  @if (a.key === 'content_integrity' && analyses().has(a.key)) {
-                    · {{ categoryText() }}
-                  }
-                  @if (!onSite(a.key)) {
-                    · not in this site's usual checks
-                  }
-                </span>
-              </mat-checkbox>
+            </div>
+            @if (!huntAgent()) {
+              <span class="error-text">
+                An issue hunt needs a content integrity agent: assign one in
+                <a [routerLink]="['/sites', id(), 'edit']">site settings</a>.
+              </span>
             }
-          </div>
+            <span class="label">Pages to read</span>
+            <mat-button-toggle-group
+              class="hunt-pages"
+              [value]="huntPages()"
+              (change)="huntPages.set($event.value)"
+              aria-label="Pages to read"
+            >
+              <mat-button-toggle value="crawl">Crawl every page</mat-button-toggle>
+              <mat-button-toggle value="sample">Sample</mat-button-toggle>
+            </mat-button-toggle-group>
+            @if (huntPages() === 'sample') {
+              <span class="sub">
+                The agent reads the site's map from the sitemap (sections, their size, example
+                pages) and picks the sections most likely to hold serious problems; pages are taken
+                from them in turn, with their translations. Without a sitemap, links are followed up
+                to the sample size.
+              </span>
+            }
+            <div class="grid-3">
+              @if (huntPages() === 'sample') {
+                <mat-form-field>
+                  <mat-label>Sample size (pages)</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    min="20"
+                    max="5000"
+                    [ngModel]="sampleSize()"
+                    (ngModelChange)="sampleSize.set(+$event)"
+                  />
+                </mat-form-field>
+              }
+              <mat-form-field>
+                <mat-label>Clusters to review</mat-label>
+                <input
+                  matInput
+                  type="number"
+                  min="1"
+                  max="500"
+                  [ngModel]="clusters()"
+                  (ngModelChange)="clusters.set(+$event)"
+                />
+                <mat-hint>The top-scored; one request each</mat-hint>
+              </mat-form-field>
+              <mat-form-field>
+                <mat-label>Stop after High findings</mat-label>
+                <input
+                  matInput
+                  type="number"
+                  min="1"
+                  max="200"
+                  placeholder="Review every cluster"
+                  [(ngModel)]="stopAfterHigh"
+                />
+                <mat-hint>Optional</mat-hint>
+              </mat-form-field>
+            </div>
+          } @else {
+            <div class="card-title">
+              <h2>Analyses</h2>
+              <span class="sub"
+                >Choose the checks for this run; the site's usual ones are ticked. Each analysis is
+                run by the agent assigned in site settings.</span
+              >
+            </div>
+            <div class="grid-2">
+              @for (a of analysisOptions; track a.key) {
+                <mat-checkbox
+                  [class.wide]="a.key === 'content_integrity'"
+                  [checked]="analyses().has(a.key)"
+                  (change)="toggle(analyses, a.key)"
+                >
+                  {{ a.label }}
+                  <span class="sub">
+                    · {{ agentName(a.key) }}
+                    @if (a.key === 'content_integrity' && analyses().has(a.key)) {
+                      · {{ categoryText() }}
+                    }
+                    @if (!onSite(a.key)) {
+                      · not in this site's usual checks
+                    }
+                  </span>
+                </mat-checkbox>
+              }
+            </div>
+          }
 
-          @if (analyses().has('content_integrity')) {
+          @if (runAnalyses().has('content_integrity')) {
             <div class="subsection">
               <span class="label">Help centers to review for content integrity</span>
               @for (hc of p.help_centers; track hc.id) {
@@ -198,13 +302,15 @@
                 Reuse pages from the last audit where unchanged (no audit yet)
               }
             </mat-slide-toggle>
-            <mat-slide-toggle [(ngModel)]="forceReevaluate">
-              Re-evaluate unchanged pages (readability and SEO are otherwise kept for pages whose
-              checksum hasn't changed; uses model tokens)
-            </mat-slide-toggle>
-            <mat-slide-toggle [(ngModel)]="recheckExternal">
-              Re-check external links even if checked in the last 7 days
-            </mat-slide-toggle>
+            @if (!hunting()) {
+              <mat-slide-toggle [(ngModel)]="forceReevaluate">
+                Re-evaluate unchanged pages (readability and SEO are otherwise kept for pages whose
+                checksum hasn't changed; uses model tokens)
+              </mat-slide-toggle>
+              <mat-slide-toggle [(ngModel)]="recheckExternal">
+                Re-check external links even if checked in the last 7 days
+              </mat-slide-toggle>
+            }
           </div>
 
           <mat-form-field>
@@ -225,10 +331,18 @@
         <mat-card class="section">
           <div class="card-title"><h2>This run</h2></div>
           <dl class="facts">
+            <dt>Type</dt>
+            <dd>{{ hunting() ? 'Issue hunt' : 'Full audit' }}</dd>
             <dt>Scope</dt>
             <dd>{{ scopeText() }}</dd>
-            <dt>Pages to analyze</dt>
-            <dd>{{ pageCount() | number }}</dd>
+            <dt>{{ hunting() ? 'Pages to read' : 'Pages to analyze' }}</dt>
+            <dd>
+              {{ hunting() && huntPages() === 'sample' ? 'up to ' : '' }}{{ pageCount() | number }}
+            </dd>
+            @if (hunting()) {
+              <dt>Clusters to review</dt>
+              <dd>{{ clusters() | number }}, plus follow-ups</dd>
+            }
             <dt>Estimated duration</dt>
             <dd>{{ duration() }}</dd>
             <dt>Estimated tokens</dt>
@@ -245,7 +359,8 @@
             [disabled]="!canStart()"
             (click)="start()"
           >
-            <mat-icon>play_arrow</mat-icon>Start audit
+            <mat-icon>{{ hunting() ? 'travel_explore' : 'play_arrow' }}</mat-icon
+            >{{ hunting() ? 'Start issue hunt' : 'Start audit' }}
           </button>
           <span class="sub"
             >Runs in the background. You can leave this page; progress shows on the site row and

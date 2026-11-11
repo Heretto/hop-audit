@@ -196,6 +196,39 @@ Read those instead of inferring from this project's code. Do not copy them here.
   anywhere only once `run.triage.status == "confirmed"`; any change reopens
   it. Re-analysis never re-runs the integrity review over an existing
   triage.
+- **Issue hunts** (`AuditRun.mode == "hunt"`, `backend/hunt.py`,
+  `backend/sampling.py`): a run that looks for the most serious, provable
+  problems instead of measuring every page. Config in `AuditRun.hunt.config`
+  (`schemas.run.HuntIn`: `clusters` budget, default 50; `pages` crawl |
+  sample; `sample_size`; optional `stop_after_high`). Analyses are forced to
+  content integrity; scope is the whole site or sections. Stages: discover,
+  [sample], crawl, survey, `content_integrity` (labelled "Review top
+  clusters", so the agent card and log section work as in a full audit).
+  Sample mode: the Content Integrity Reviewer reads the site map from
+  discovery (sections, sizes, example paths or Zendesk titles) and picks up
+  to 12 sections (`sampling.TASK`); without an agent or a usable answer,
+  sections are ranked by stakes words and size; pages are taken round-robin,
+  spread across each section, with their other-language versions; links are
+  not followed. A site with no sitemap sections follows links up to the
+  sample size instead. The survey uses no model (embeddings only for topics,
+  as `claim_matching` allows): facts (numbers with units or currencies,
+  normalized to one base) keyed by the three content words before them,
+  inbound links, dated promises and risky-instruction regexes. Clusters:
+  `values` (one fact, different values, different pages), `similar` (topic
+  groups; identical copies skipped), `translation` (numbers differ), `stale`,
+  `risky`; score = likelihood × stakes (1.5 when STAKES words match) × reach
+  (inbound links, pages, languages); one cluster per page set. The top ones
+  get one request each, 4 at a time; replies carry `same_scope`, and a firm
+  comparison with `same_scope: false` goes to review. A firm High or Medium
+  finding queues one follow-up (up to 10, outside the budget) with the
+  cluster's related pages (other pages stating the fact, translations); a
+  follow-up candidate quoting more pages replaces the one it followed.
+  Candidates go through `integrity.verify`, `merge`, `assign` (stable codes;
+  a hunt resolves nothing) into Findings and triage as usual. Hunts have no
+  score: `last_completed`, `comparable_run` and the Sites list's last
+  completed run skip them, and `/runs/{id}/analyze` refuses them.
+  `run.hunt.clusters` (budget + 25 next in line, plus follow-ups) is saved
+  after every cluster, so the audit page shows progress live.
 - **Report and PDFs** (`report.py`, `report_export.py`, `pdf.py`): the
   full findings report is built from the tiers as they stand, confirmed or
   not (firm counted, review listed, drop left out; the page notes an

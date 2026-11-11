@@ -40,7 +40,20 @@
       <div class="hop-status-message error" role="alert">{{ d.run.error }}</div>
     }
 
-    @if (!d.analyzed && d.run.status === 'completed') {
+    @if (d.run.mode === 'hunt') {
+      <div class="callout hunt">
+        <mat-icon>travel_explore</mat-icon>
+        <span>
+          This audit is an issue hunt: it read where serious problems were likely, not every page,
+          so it has no site score. Its findings are below and in triage; the clusters it reviewed
+          are on the <a [routerLink]="['/audits', d.run.id, 'progress']">audit page</a>.
+        </span>
+        <span class="spacer"></span>
+        <a mat-flat-button color="primary" [routerLink]="['/audits', d.run.id, 'findings']">
+          Triage findings
+        </a>
+      </div>
+    } @else if (!d.analyzed && d.run.status === 'completed') {
       <div class="callout warn">
         <mat-icon>info</mat-icon>
         <span>
@@ -68,7 +81,7 @@
       </div>
     }
 
-    <div class="kpis">
+    <div class="kpis" [hidden]="d.run.mode === 'hunt'">
       @for (k of kpis(); track k.label) {
         <mat-card class="hop-stat-card">
           <span class="hop-icon-badge" [class]="k.badge"

@@ -583,6 +583,32 @@ re-read this file before starting the next.
       site form
 - [ ] Look at the site form in a browser (not possible here)
 
+## Issue hunt mode (user: "a crawler mode … focused on efficiently finding critical issues"; "by default it should hit the top 50 clusters. … both a crawl and sample mode. The sample mode should start by having an Agent … predict the best sections to sample")
+
+- [x] Run `mode` (full | hunt) and `hunt` state on `AuditRun`; migration 0014
+- [x] `HuntIn` budget: clusters (50), crawl or sample, sample size, optional
+      stop after N firm High findings; hunts review content integrity only,
+      whole site or sections; start refuses a site with no integrity agent
+- [x] `hunt.py`: survey (facts, inbound links, dated promises, risky
+      instructions), clusters and scores, review of the top clusters with the
+      scope check, follow-ups, stopping, findings through integrity's
+      verify/merge/assign
+- [x] `sampling.py`: the agent picks sections from the site map (heuristic
+      fallback); round-robin, spread sample with translations; no-sitemap
+      fallback
+- [x] Hunts skipped for reuse, comparisons and the Sites list's score;
+      re-analysis refused
+- [x] Run audit: Audit type (Full audit / Issue hunt), hunt budget and pages
+- [x] Audit page: hunt chip, sampled sections, clusters live, Triage findings;
+      dashboard callout instead of KPIs; history names hunts
+- [x] Tests: survey, clusters, scoring, scope check, follow-ups, sampling,
+      runs in both modes, start and analyze rules; frontend specs
+- [x] `./dev.sh check`: all checks passed
+- [ ] Validate against full audits of real sites (needs live sites and a
+      model key): does a hunt find most of a full audit's High contradictions
+      for a fraction of the tokens?
+- [ ] Look at the Run audit and audit pages in a browser (not possible here)
+
 ## Later milestones (from the handoff)
 
 - [x] 7 Full findings report + exports (see milestone 7 above)

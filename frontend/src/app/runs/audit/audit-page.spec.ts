@@ -6,10 +6,10 @@ import { HopAgentService } from '@heretto/hop-ui';
 import { of } from 'rxjs';
 import { SitesService } from '../../sites/sites.service';
 import { sampleSite } from '../../sites/testing';
-import { LogEntry, RunDetail } from '../run.model';
+import { HuntCluster, LogEntry, RunDetail } from '../run.model';
 import { RunsService } from '../runs.service';
 import { sampleRun } from '../testing';
-import { appendLog, AuditPage, logText, POLL_MS } from './audit-page';
+import { appendLog, AuditPage, huntRows, logText, POLL_MS } from './audit-page';
 
 const LOG: LogEntry[] = [
   {
@@ -229,5 +229,69 @@ describe('AuditPage', () => {
     expect(text.split('\n')).toHaveLength(2);
     expect(text).toMatch(/^\d\d:\d\d:\d\d {2}discover {3}Read sitemap.xml/);
     expect(logText([])).toBe('');
+  });
+
+  function cluster(overrides: Partial<HuntCluster> = {}): HuntCluster {
+    return {
+      kind: 'values',
+      title: 'Different values: “Deleted files are kept for …”',
+      signal: '2 different values for the same thing on 2 pages',
+      score: 1.65,
+      pages: [
+        { page_id: 'p1', slug: 'admin/retention' },
+        { page_id: 'p2', slug: 'faq/delete' },
+      ],
+      status: 'reviewed',
+      findings: 1,
+      follow_up: false,
+      ...overrides,
+    };
+  }
+
+  it('lists follow-ups first, then the budget, then the clusters next in line', () => {
+    const a = cluster({ title: 'A' });
+    const b = cluster({ title: 'B', status: 'pending' });
+    const f = cluster({ title: 'F', follow_up: true, kind: 'follow-up' });
+    expect(huntRows([a, b, f], 1).map((r) => [r.cluster.title, r.inBudget])).toEqual([
+      ['F', true],
+      ['A', true],
+      ['B', false],
+    ]);
+  });
+
+  it("shows an issue hunt's sample, clusters and findings", () => {
+    const run = sampleRun({
+      mode: 'hunt',
+      status: 'completed',
+      analyses: ['content_integrity'],
+      hunt: {
+        config: { clusters: 1, pages: 'sample', sample_size: 300, stop_after_high: null },
+        sample: {
+          method: 'Content Integrity Reviewer',
+          sections: [{ section: '/admin', why: 'Retention and limits.', pages: 40 }],
+        },
+        method: 'title keywords',
+        found: 12,
+        clusters: [cluster(), cluster({ title: 'Next one', status: 'pending', score: 0.4 })],
+      },
+    });
+    const { el, page, fixture } = render(run);
+    const text = el.textContent!;
+    expect(text).toContain('Issue hunt');
+    expect(text).toContain('top 1 clusters');
+    expect(text).toContain('1 clusters reviewed, of the top 1 of 12 the survey scored');
+    expect(text).toContain('/admin');
+    expect(text).toContain('40 pages · Retention and limits.');
+    expect(text).toContain('Different values');
+    expect(text).toContain('1 finding');
+    expect(text).not.toContain('Next one');
+    expect(el.querySelector('a[href="/audits/r1/pages/p1"]')?.textContent).toBe('admin/retention');
+    expect(el.querySelector('a[href="/audits/r1/findings"]')?.textContent).toContain(
+      'Triage findings',
+    );
+    page.showNext.set(true);
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Next one');
+    expect(el.textContent).toContain('Past the budget');
   });
 });

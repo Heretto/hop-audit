@@ -123,6 +123,7 @@ describe('RunAudit', () => {
     page.forceReevaluate = true;
     page.start();
     expect(runs.start).toHaveBeenCalledWith('s1', {
+      mode: 'full',
       scope: { mode: 'sections', sections: ['/api'], pages: [] },
       analyses: ['readability', 'links', 'content_integrity', 'summary'],
       help_center_ids: ['hc-en', 'hc-de'],
@@ -198,5 +199,52 @@ describe('RunAudit', () => {
     page.mode.set('changed');
     TestBed.tick();
     expect(el.textContent).toContain('No completed audit yet');
+  });
+
+  it('plans an issue hunt: content integrity only, a cluster budget, crawl or sample', () => {
+    const { page, runs, el, fixture } = render();
+    page.mode.set('changed');
+    page.setRunMode('hunt');
+    fixture.detectChanges();
+    expect(page.mode()).toBe('site'); // a hunt covers the whole site or sections
+    expect(el.textContent).not.toContain('Changed since last audit');
+    expect(el.textContent).toContain('Issue hunt');
+    expect(el.textContent).toContain('Clusters to review');
+    expect(el.textContent).not.toContain('Re-evaluate unchanged pages');
+    expect(page.tokenText()).toBe('750k'); // 50 clusters × 15,000
+    expect(page.agentCount()).toBe(1);
+    expect(page.pageCount()).toBe(1284);
+
+    page.huntPages.set('sample');
+    page.clusters.set(20);
+    page.stopAfterHigh = 5;
+    expect(page.pageCount()).toBe(300);
+    expect(page.duration()).toBe('about 10 min'); // 300 × 2 s
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Sample size (pages)');
+    page.start();
+    expect(runs.start).toHaveBeenCalledWith('s1', {
+      mode: 'hunt',
+      hunt: { clusters: 20, pages: 'sample', sample_size: 300, stop_after_high: 5 },
+      scope: { mode: 'site', sections: [], pages: [] },
+      analyses: ['content_integrity'],
+      help_center_ids: ['hc-en', 'hc-de'],
+      reuse_crawl: true,
+      recheck_external: false,
+      force_reevaluate: false,
+      focus: '',
+      integrity_categories: ['C', 'U', 'T'],
+    });
+  });
+
+  it('needs a content integrity agent for a hunt', () => {
+    const { page, fixture, el } = render();
+    page.site.update((s) => ({ ...s!, agent_assignments: { readability: 'a1' } }));
+    page.setRunMode('hunt');
+    fixture.detectChanges();
+    expect(page.canStart()).toBe(false);
+    expect(el.textContent).toContain('An issue hunt needs a content integrity agent');
+    page.setRunMode('full');
+    expect(page.canStart()).toBe(true);
   });
 });

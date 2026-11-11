@@ -30,7 +30,10 @@ def comparable_run(db: Session, run: AuditRun) -> AuditRun | None:
     """The run to compare with: the last completed one before it with metrics,
     a whole-site run when this is one."""
     query = select(AuditRun).where(
-        AuditRun.site_id == run.site_id, AuditRun.status == "completed", AuditRun.number < run.number
+        AuditRun.site_id == run.site_id,
+        AuditRun.status == "completed",
+        AuditRun.number < run.number,
+        AuditRun.mode == "full",  # an issue hunt has no score to compare
     )
     for candidate in db.scalars(query.order_by(AuditRun.number.desc())):
         if not candidate.metrics:

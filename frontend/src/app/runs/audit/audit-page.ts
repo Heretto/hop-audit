@@ -26,7 +26,7 @@ import { filter, forkJoin, switchMap } from 'rxjs';
 import { Site } from '../../sites/site.model';
 import { apiErrors, SitesService } from '../../sites/sites.service';
 import { duration, estimate, scopeLabel, statusChip, tokens } from '../run-format';
-import { ACTIVE, AgentStats, LogEntry, RunDetail, Stage } from '../run.model';
+import { ACTIVE, AgentStats, HuntCluster, LogEntry, RunDetail, Stage } from '../run.model';
 import { RunsService } from '../runs.service';
 import { RunLog } from './run-log';
 
@@ -47,6 +47,35 @@ const AGENT_CHIPS: Record<Stage['status'], { cls: string; label: string }> = {
   failed: { cls: 'hop-status-chip-failed', label: 'Stopped' },
   skipped: { cls: '', label: 'Not run' },
 };
+
+export const CLUSTER_KINDS: Record<HuntCluster['kind'], string> = {
+  values: 'Different values',
+  similar: 'Same topic',
+  translation: 'Translation differs',
+  stale: 'Dated',
+  risky: 'Risky instruction',
+  'follow-up': 'Follow-up',
+};
+
+const CLUSTER_ICONS: Record<HuntCluster['status'], string> = {
+  pending: 'schedule',
+  reviewing: 'progress_activity',
+  reviewed: 'check_circle',
+  failed: 'error',
+};
+
+/** A hunt's clusters as listed: follow-ups beside what they followed, then the budget, then what was next in line. */
+export function huntRows(
+  clusters: HuntCluster[],
+  budget: number,
+): { cluster: HuntCluster; inBudget: boolean }[] {
+  const main = clusters.filter((c) => !c.follow_up);
+  const follow = clusters.filter((c) => c.follow_up);
+  return [
+    ...follow.map((cluster) => ({ cluster, inBudget: true })),
+    ...main.map((cluster, i) => ({ cluster, inBudget: i < budget })),
+  ];
+}
 
 /** ``held`` plus the newer entries; overlapping polls never add one twice. */
 export function appendLog(held: LogEntry[], newer: LogEntry[]): LogEntry[] {
@@ -102,6 +131,18 @@ export class AuditPage implements OnInit {
   readonly now = signal(Date.now());
 
   readonly icons = STAGE_ICONS;
+  readonly clusterIcons = CLUSTER_ICONS;
+  readonly clusterKinds = CLUSTER_KINDS;
+  readonly hunt = computed(() => this.run()?.hunt ?? null);
+  readonly huntRows = computed(() => {
+    const h = this.hunt();
+    return h ? huntRows(h.clusters ?? [], h.config.clusters) : [];
+  });
+  readonly huntReviewed = computed(
+    () => this.huntRows().filter((r) => r.cluster.status === 'reviewed').length,
+  );
+  /** Show the clusters past the budget too. */
+  readonly showNext = signal(false);
   readonly active = computed(() => ACTIVE.includes(this.run()?.status ?? 'completed'));
   readonly chip = computed(() => statusChip(this.run()));
   readonly elapsed = computed(() =>

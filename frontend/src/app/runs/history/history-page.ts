@@ -78,7 +78,11 @@ export class HistoryPage implements OnInit {
   readonly columns: HopTableColumn<RunListItem>[] = [
     { key: 'select', label: '', sortable: false, filterable: false },
     { key: 'run', label: 'Run', value: (r) => r.number },
-    { key: 'scope', label: 'Scope', value: (r) => scopeLabel(r.scope) },
+    {
+      key: 'scope',
+      label: 'Scope',
+      value: (r) => (r.mode === 'hunt' ? 'Issue hunt · ' : '') + scopeLabel(r.scope),
+    },
     {
       key: 'trigger',
       label: 'Trigger',

@@ -80,6 +80,13 @@ describe('HistoryPage', () => {
     expect(el.querySelector('mat-select')).toBeNull(); // no site switcher
   });
 
+  it('names issue hunts in the scope column', () => {
+    const { page } = render();
+    const scope = page.columns.find((c) => c.key === 'scope')!;
+    expect(scope.value!(listItem({ mode: 'hunt', scope: site }))).toBe('Issue hunt · Whole site');
+    expect(scope.value!(listItem({ scope: site }))).toBe('Whole site');
+  });
+
   it('opens each run log from its row', () => {
     const { el } = render();
     const logs = [...el.querySelectorAll('a[aria-label="Run log"]')].map((a) =>
